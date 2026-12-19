@@ -37,8 +37,10 @@ private:
     AppConfig config_;
     HWINEVENTHOOK hookForeground_ = nullptr;
     HWINEVENTHOOK hookShow_ = nullptr;
+    HWINEVENTHOOK hookLocation_ = nullptr;
     HWND lastTriggerHwnd_ = nullptr;
     ULONGLONG lastTriggerTick_ = 0;
+    HWND lastZoomedHwnd_ = nullptr;
 
     static WindowWatcher* instance_;
 };

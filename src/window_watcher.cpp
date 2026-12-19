@@ -40,6 +40,19 @@ bool IsIgnoredSystemProcess(const std::wstring& procName) {
     return kIgnoredProcs.find(ToLower(procName)) != kIgnoredProcs.end();
 }
 
+bool IsWindowMaximizedOrFullscreen(HWND hwnd) {
+    if (IsZoomed(hwnd)) return true;
+    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+    if (!mon) return false;
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(mon, &mi)) return false;
+    RECT rc{};
+    if (!GetWindowRect(hwnd, &rc)) return false;
+    return rc.left <= mi.rcMonitor.left && rc.top <= mi.rcMonitor.top &&
+           rc.right >= mi.rcMonitor.right && rc.bottom >= mi.rcMonitor.bottom;
+}
+
 } // namespace
 
 WindowWatcher* WindowWatcher::instance_ = nullptr;
@@ -62,6 +75,11 @@ bool WindowWatcher::Start() {
         nullptr, WinEventProc, 0, 0,
         WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
+    hookLocation_ = SetWinEventHook(
+        EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE,
+        nullptr, WinEventProc, 0, 0,
+        WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+
     return hookForeground_ != nullptr;
 }
 
@@ -73,6 +91,10 @@ void WindowWatcher::Stop() {
     if (hookShow_) {
         UnhookWinEvent(hookShow_);
         hookShow_ = nullptr;
+    }
+    if (hookLocation_) {
+        UnhookWinEvent(hookLocation_);
+        hookLocation_ = nullptr;
     }
     if (instance_ == this) {
         instance_ = nullptr;
@@ -184,7 +206,25 @@ void CALLBACK WindowWatcher::WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd,
                                           LONG idObject, LONG idChild, DWORD, DWORD) {
     if (!instance_) return;
     if (idObject != OBJID_WINDOW || idChild != CHILDID_SELF || !hwnd) return;
+
+    if (event == EVENT_OBJECT_LOCATIONCHANGE) {
+        if (GetForegroundWindow() != hwnd) return;
+        if (IsWindowMaximizedOrFullscreen(hwnd)) {
+            if (hwnd != instance_->lastZoomedHwnd_) {
+                instance_->lastZoomedHwnd_ = hwnd;
+                instance_->HandleTriggerWindow(hwnd);
+            }
+        } else if (hwnd == instance_->lastZoomedHwnd_) {
+            instance_->lastZoomedHwnd_ = nullptr;
+        }
+        return;
+    }
+
     if (event != EVENT_SYSTEM_FOREGROUND && event != EVENT_OBJECT_SHOW) return;
+
+    if (event == EVENT_SYSTEM_FOREGROUND && !IsWindowMaximizedOrFullscreen(hwnd)) {
+        instance_->lastZoomedHwnd_ = nullptr;
+    }
 
     instance_->HandleTriggerWindow(hwnd);
 }
