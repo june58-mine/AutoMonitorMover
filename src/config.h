@@ -6,6 +6,7 @@
 struct AppConfig {
     bool enabled = true;
     bool startWithWindows = false;
+    bool skipIfSecondaryOccupied = true; // Do not move if secondary monitor already has a maximized/fullscreen app
     std::wstring targetMonitorDevice; // Empty = auto-select first secondary monitor
     std::vector<std::wstring> moveApps;      // Process names (e.g. Spotify.exe) or title keywords
     std::vector<std::wstring> triggerFilters; // Empty = any other app on primary monitor

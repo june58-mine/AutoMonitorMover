@@ -40,19 +40,6 @@ bool IsIgnoredSystemProcess(const std::wstring& procName) {
     return kIgnoredProcs.find(ToLower(procName)) != kIgnoredProcs.end();
 }
 
-bool IsWindowMaximizedOrFullscreen(HWND hwnd) {
-    if (IsZoomed(hwnd)) return true;
-    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
-    if (!mon) return false;
-    MONITORINFO mi{};
-    mi.cbSize = sizeof(mi);
-    if (!GetMonitorInfoW(mon, &mi)) return false;
-    RECT rc{};
-    if (!GetWindowRect(hwnd, &rc)) return false;
-    return rc.left <= mi.rcMonitor.left && rc.top <= mi.rcMonitor.top &&
-           rc.right >= mi.rcMonitor.right && rc.bottom >= mi.rcMonitor.bottom;
-}
-
 } // namespace
 
 WindowWatcher* WindowWatcher::instance_ = nullptr;
@@ -252,6 +239,28 @@ void WindowWatcher::HandleTriggerWindow(HWND triggerHwnd) {
         return;
     }
 
+    if (config_.skipIfSecondaryOccupied) {
+        struct OccCtx {
+            HMONITOR targetMon;
+            bool occupied = false;
+        } occ{targetMon, false};
+
+        EnumWindows([](HWND hwnd, LPARAM lParam) -> BOOL {
+            auto* c = reinterpret_cast<OccCtx*>(lParam);
+            if (!WindowWatcher::IsEligibleAppWindow(hwnd)) return TRUE;
+            if (!IsWindowOnMonitor(hwnd, c->targetMon)) return TRUE;
+            if (IsWindowMaximizedOrFullscreen(hwnd)) {
+                c->occupied = true;
+                return FALSE;
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&occ));
+
+        if (occ.occupied) {
+            return;
+        }
+    }
+
     // Trigger only when the newly activated/shown app is on the Primary monitor
     if (!IsWindowOnMonitor(triggerHwnd, primaryMon)) {
         return;
@@ -308,21 +317,44 @@ void WindowWatcher::HandleTriggerWindow(HWND triggerHwnd) {
     if (triggerRank >= 0) {
         // Trigger app is itself in moveApps:
         // 1) If any higher-priority app (smaller rank) is on Primary, move triggerHwnd to Secondary.
-        // 2) Move any lower-priority apps (larger rank) on Primary to Secondary.
+        // 2) Otherwise move lower-priority apps (larger rank) on Primary to Secondary.
+        HWND lowestCand = nullptr;
+        int lowestRank = -1;
         for (const auto& cand : ctx.candidates) {
             if (cand.rank < triggerRank) {
                 ctx.higherPriorityOnPrimary = true;
             } else if (cand.rank > triggerRank) {
-                MoveWindowToMonitorAndMaximize(cand.hwnd, targetMon);
+                if (!config_.skipIfSecondaryOccupied) {
+                    MoveWindowToMonitorAndMaximize(cand.hwnd, targetMon);
+                } else if (cand.rank > lowestRank) {
+                    lowestRank = cand.rank;
+                    lowestCand = cand.hwnd;
+                }
             }
         }
         if (ctx.higherPriorityOnPrimary) {
             MoveWindowToMonitorAndMaximize(triggerHwnd, targetMon);
+        } else if (config_.skipIfSecondaryOccupied && lowestCand) {
+            MoveWindowToMonitorAndMaximize(lowestCand, targetMon);
         }
     } else {
-        // External app triggered on Primary: move all moveApps currently on Primary to Secondary.
-        for (const auto& cand : ctx.candidates) {
-            MoveWindowToMonitorAndMaximize(cand.hwnd, targetMon);
+        // External app triggered on Primary: move moveApps on Primary to Secondary.
+        if (config_.skipIfSecondaryOccupied) {
+            HWND lowestCand = nullptr;
+            int lowestRank = -1;
+            for (const auto& cand : ctx.candidates) {
+                if (cand.rank > lowestRank) {
+                    lowestRank = cand.rank;
+                    lowestCand = cand.hwnd;
+                }
+            }
+            if (lowestCand) {
+                MoveWindowToMonitorAndMaximize(lowestCand, targetMon);
+            }
+        } else {
+            for (const auto& cand : ctx.candidates) {
+                MoveWindowToMonitorAndMaximize(cand.hwnd, targetMon);
+            }
         }
     }
 }

@@ -51,6 +51,7 @@ private:
     HWND hListTriggers_ = nullptr;
     HWND hEditTrigger_ = nullptr;
     HWND hComboMonitor_ = nullptr;
+    HWND hCheckSingleSecondary_ = nullptr;
     HWND hCheckAutoStart_ = nullptr;
 
     std::vector<RunningAppInfo> runningAppsCache_;

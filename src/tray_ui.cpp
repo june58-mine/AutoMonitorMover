@@ -35,6 +35,7 @@ constexpr int IDC_BTN_CLOSE = 3016;
 constexpr int IDC_BTN_UPDATE = 3017;
 constexpr int IDC_BTN_MOVE_UP = 3018;
 constexpr int IDC_BTN_MOVE_DOWN = 3019;
+constexpr int IDC_CHECK_SINGLE_SECONDARY = 3020;
 
 constexpr wchar_t kTrayClassName[] = L"AutoMonitorMoverTrayClass";
 constexpr wchar_t kSettingsClassName[] = L"AutoMonitorMoverSettingsClass";
@@ -176,7 +177,7 @@ void TrayUI::OpenSettingsWindow() {
     }
 
     constexpr int winW = 760;
-    constexpr int winH = 540;
+    constexpr int winH = 570;
     int sx = (GetSystemMetrics(SM_CXSCREEN) - winW) / 2;
     int sy = (GetSystemMetrics(SM_CYSCREEN) - winH) / 2;
 
@@ -234,17 +235,19 @@ void TrayUI::CreateSettingsControls(HWND hwnd) {
     MakeCtrl(L"BUTTON", L"추가", 0, 597, 328, 64, 26, IDC_BTN_ADD_TRIG);
     MakeCtrl(L"BUTTON", L"삭제", 0, 667, 328, 64, 26, IDC_BTN_DEL_TRIG);
 
-    // Target monitor & autostart
+    // Target monitor, single-occupancy & autostart
     MakeCtrl(L"STATIC", L"대상 보조 모니터", 0, 366, 366, 120, 20, 0);
     hComboMonitor_ = MakeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL,
                               366, 390, 365, 120, IDC_COMBO_MONITOR);
+    hCheckSingleSecondary_ = MakeCtrl(L"BUTTON", L"보조 모니터에 최대화/전체화면 앱이 있으면 이동 안 함 (1개씩)",
+                                      BS_AUTOCHECKBOX, 366, 422, 375, 24, IDC_CHECK_SINGLE_SECONDARY);
     hCheckAutoStart_ = MakeCtrl(L"BUTTON", L"Windows 시작 시 자동 실행", BS_AUTOCHECKBOX,
-                                366, 424, 260, 24, IDC_CHECK_AUTOSTART);
+                                366, 448, 260, 24, IDC_CHECK_AUTOSTART);
 
     // Bottom buttons
-    MakeCtrl(L"BUTTON", L"업데이트 확인", 0, 366, 458, 115, 32, IDC_BTN_UPDATE);
-    MakeCtrl(L"BUTTON", L"저장 및 적용", BS_DEFPUSHBUTTON, 535, 458, 105, 32, IDC_BTN_SAVE);
-    MakeCtrl(L"BUTTON", L"닫기", 0, 646, 458, 85, 32, IDC_BTN_CLOSE);
+    MakeCtrl(L"BUTTON", L"업데이트 확인", 0, 366, 484, 115, 32, IDC_BTN_UPDATE);
+    MakeCtrl(L"BUTTON", L"저장 및 적용", BS_DEFPUSHBUTTON, 535, 484, 105, 32, IDC_BTN_SAVE);
+    MakeCtrl(L"BUTTON", L"닫기", 0, 646, 484, 85, 32, IDC_BTN_CLOSE);
 }
 
 void TrayUI::PopulateSettingsControls() {
@@ -278,6 +281,8 @@ void TrayUI::PopulateSettingsControls() {
     }
     SendMessageW(hComboMonitor_, CB_SETCURSEL, selectedIdx, 0);
 
+    SendMessageW(hCheckSingleSecondary_, BM_SETCHECK,
+                 config_.skipIfSecondaryOccupied ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hCheckAutoStart_, BM_SETCHECK, config_.startWithWindows ? BST_CHECKED : BST_UNCHECKED, 0);
     RefreshRunningAppsList();
 }
@@ -343,6 +348,9 @@ void TrayUI::ApplySettingsFromUI() {
     } else {
         config_.targetMonitorDevice.clear();
     }
+
+    config_.skipIfSecondaryOccupied =
+        (SendMessageW(hCheckSingleSecondary_, BM_GETCHECK, 0, 0) == BST_CHECKED);
 
     bool wantAutoStart = (SendMessageW(hCheckAutoStart_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     config_.startWithWindows = wantAutoStart;
@@ -490,6 +498,7 @@ LRESULT CALLBACK TrayUI::SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
         self->hListTriggers_ = nullptr;
         self->hEditTrigger_ = nullptr;
         self->hComboMonitor_ = nullptr;
+        self->hCheckSingleSecondary_ = nullptr;
         self->hCheckAutoStart_ = nullptr;
         return 0;
     }

@@ -132,6 +132,8 @@ AppConfig LoadConfig() {
 
         if (key == L"enabled") {
             cfg.enabled = (val != L"0" && ToLower(val) != L"false");
+        } else if (key == L"skip_if_secondary_occupied") {
+            cfg.skipIfSecondaryOccupied = (val != L"0" && ToLower(val) != L"false");
         } else if (key == L"target_monitor") {
             cfg.targetMonitorDevice = val;
         } else if (key == L"move_apps") {
@@ -149,6 +151,7 @@ bool SaveConfig(const AppConfig& config) {
 
     out << "# AutoMonitorMover Configuration (UTF-8)\n";
     out << "enabled=" << (config.enabled ? "1" : "0") << "\n";
+    out << "skip_if_secondary_occupied=" << (config.skipIfSecondaryOccupied ? "1" : "0") << "\n";
     out << "target_monitor=" << WideToUtf8(config.targetMonitorDevice) << "\n";
     out << "move_apps=" << WideToUtf8(JoinList(config.moveApps)) << "\n";
     out << "trigger_filters=" << WideToUtf8(JoinList(config.triggerFilters)) << "\n";

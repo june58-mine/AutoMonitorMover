@@ -54,6 +54,22 @@ bool IsWindowOnMonitor(HWND hwnd, HMONITOR monitor) {
     return MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) == monitor;
 }
 
+bool IsWindowMaximizedOrFullscreen(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd) || IsIconic(hwnd)) return false;
+    if (IsZoomed(hwnd)) return true;
+
+    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+    if (!mon) return false;
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(mon, &mi)) return false;
+
+    RECT rc{};
+    if (!GetWindowRect(hwnd, &rc)) return false;
+    return rc.left <= mi.rcMonitor.left && rc.top <= mi.rcMonitor.top &&
+           rc.right >= mi.rcMonitor.right && rc.bottom >= mi.rcMonitor.bottom;
+}
+
 bool MoveWindowToMonitorAndMaximize(HWND hwnd, HMONITOR targetMonitor) {
     if (!IsWindow(hwnd) || !targetMonitor || IsIconic(hwnd)) {
         return false;
