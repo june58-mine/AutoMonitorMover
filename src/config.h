@@ -23,5 +23,7 @@ bool SetAutoStartEnabled(bool enable);
 // Case-insensitive substring/exact helpers
 std::wstring ToLower(const std::wstring& s);
 std::wstring Trim(const std::wstring& s);
+int FindMatchingRuleIndex(const std::wstring& processName, const std::wstring& windowTitle,
+                          const std::vector<std::wstring>& rules);
 bool MatchesRuleList(const std::wstring& processName, const std::wstring& windowTitle,
                      const std::vector<std::wstring>& rules);

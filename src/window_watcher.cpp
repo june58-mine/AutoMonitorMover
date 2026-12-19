@@ -201,8 +201,10 @@ void WindowWatcher::HandleTriggerWindow(HWND triggerHwnd) {
     std::wstring triggerTitle = GetWindowTitleText(triggerHwnd);
     if (triggerProc.empty()) return;
 
-    // If user configured trigger filters, verify the new app matches one of them
-    if (!config_.triggerFilters.empty()) {
+    int triggerRank = FindMatchingRuleIndex(triggerProc, triggerTitle, config_.moveApps);
+
+    // If trigger app is an external app (not in moveApps) and triggerFilters is set, check filters
+    if (triggerRank < 0 && !config_.triggerFilters.empty()) {
         if (!MatchesRuleList(triggerProc, triggerTitle, config_.triggerFilters)) {
             return;
         }
@@ -210,16 +212,21 @@ void WindowWatcher::HandleTriggerWindow(HWND triggerHwnd) {
 
     std::wstring triggerProcLower = ToLower(triggerProc);
 
-    struct MoveCtx {
+    struct Candidate {
+        HWND hwnd;
+        int rank;
+    };
+    struct EnumCtx {
         HMONITOR primaryMon;
-        HMONITOR targetMon;
         HWND triggerHwnd;
         std::wstring triggerProcLower;
         const std::vector<std::wstring>* moveApps;
-    } ctx{primaryMon, targetMon, triggerHwnd, triggerProcLower, &config_.moveApps};
+        std::vector<Candidate> candidates;
+        bool higherPriorityOnPrimary = false;
+    } ctx{primaryMon, triggerHwnd, triggerProcLower, &config_.moveApps, {}, false};
 
     EnumWindows([](HWND hwnd, LPARAM lParam) -> BOOL {
-        auto* c = reinterpret_cast<MoveCtx*>(lParam);
+        auto* c = reinterpret_cast<EnumCtx*>(lParam);
         if (hwnd == c->triggerHwnd) return TRUE;
         if (!IsEligibleAppWindow(hwnd)) return TRUE;
         if (!IsWindowOnMonitor(hwnd, c->primaryMon)) return TRUE;
@@ -227,13 +234,35 @@ void WindowWatcher::HandleTriggerWindow(HWND triggerHwnd) {
         std::wstring proc = GetProcessNameFromHwnd(hwnd);
         if (proc.empty()) return TRUE;
 
-        // Don't move another window belonging to the exact same process the user just focused
+        // Ignore sibling windows of the exact same process as the trigger window
         if (ToLower(proc) == c->triggerProcLower) return TRUE;
 
         std::wstring title = GetWindowTitleText(hwnd);
-        if (MatchesRuleList(proc, title, *c->moveApps)) {
-            MoveWindowToMonitorAndMaximize(hwnd, c->targetMon);
+        int rank = FindMatchingRuleIndex(proc, title, *c->moveApps);
+        if (rank >= 0) {
+            c->candidates.push_back({hwnd, rank});
         }
         return TRUE;
     }, reinterpret_cast<LPARAM>(&ctx));
+
+    if (triggerRank >= 0) {
+        // Trigger app is itself in moveApps:
+        // 1) If any higher-priority app (smaller rank) is on Primary, move triggerHwnd to Secondary.
+        // 2) Move any lower-priority apps (larger rank) on Primary to Secondary.
+        for (const auto& cand : ctx.candidates) {
+            if (cand.rank < triggerRank) {
+                ctx.higherPriorityOnPrimary = true;
+            } else if (cand.rank > triggerRank) {
+                MoveWindowToMonitorAndMaximize(cand.hwnd, targetMon);
+            }
+        }
+        if (ctx.higherPriorityOnPrimary) {
+            MoveWindowToMonitorAndMaximize(triggerHwnd, targetMon);
+        }
+    } else {
+        // External app triggered on Primary: move all moveApps currently on Primary to Secondary.
+        for (const auto& cand : ctx.candidates) {
+            MoveWindowToMonitorAndMaximize(cand.hwnd, targetMon);
+        }
+    }
 }

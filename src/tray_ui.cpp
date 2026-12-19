@@ -33,6 +33,8 @@ constexpr int IDC_CHECK_AUTOSTART = 3014;
 constexpr int IDC_BTN_SAVE = 3015;
 constexpr int IDC_BTN_CLOSE = 3016;
 constexpr int IDC_BTN_UPDATE = 3017;
+constexpr int IDC_BTN_MOVE_UP = 3018;
+constexpr int IDC_BTN_MOVE_DOWN = 3019;
 
 constexpr wchar_t kTrayClassName[] = L"AutoMonitorMoverTrayClass";
 constexpr wchar_t kSettingsClassName[] = L"AutoMonitorMoverSettingsClass";
@@ -212,11 +214,13 @@ void TrayUI::CreateSettingsControls(HWND hwnd) {
     MakeCtrl(L"BUTTON", L"이동 앱 추가 >>", 0, 117, 406, 112, 28, IDC_BTN_ADD_FROM_RUNNING_MOVE);
     MakeCtrl(L"BUTTON", L"트리거 추가 >>", 0, 235, 406, 111, 28, IDC_BTN_ADD_FROM_RUNNING_TRIG);
 
-    // Right column top: Move apps
-    MakeCtrl(L"STATIC", L"보조 모니터로 이동할 앱 (프로세스명 또는 제목 키워드)", 0, 366, 14, 365, 20, 0);
+    // Right column top: Move apps (ordered by priority)
+    MakeCtrl(L"STATIC", L"이동할 앱 목록 (위쪽 = 메인 모니터 유지 우선순위 높음)", 0, 366, 14, 365, 20, 0);
     hListMoveApps_ = MakeCtrl(L"LISTBOX", L"",
                               WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
-                              366, 38, 365, 115, IDC_LIST_MOVE);
+                              366, 38, 305, 115, IDC_LIST_MOVE);
+    MakeCtrl(L"BUTTON", L"▲", 0, 677, 38, 54, 54, IDC_BTN_MOVE_UP);
+    MakeCtrl(L"BUTTON", L"▼", 0, 677, 99, 54, 54, IDC_BTN_MOVE_DOWN);
     hEditMoveApp_ = MakeCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 366, 159, 225, 26, IDC_EDIT_MOVE);
     MakeCtrl(L"BUTTON", L"추가", 0, 597, 159, 64, 26, IDC_BTN_ADD_MOVE);
     MakeCtrl(L"BUTTON", L"삭제", 0, 667, 159, 64, 26, IDC_BTN_DEL_MOVE);
@@ -307,6 +311,26 @@ void TrayUI::RemoveSelectedFromList(HWND hList) {
     if (sel != LB_ERR) {
         SendMessageW(hList, LB_DELETESTRING, sel, 0);
     }
+}
+
+void TrayUI::MoveListItem(HWND hList, int delta) {
+    int count = static_cast<int>(SendMessageW(hList, LB_GETCOUNT, 0, 0));
+    int sel = static_cast<int>(SendMessageW(hList, LB_GETCURSEL, 0, 0));
+    if (sel == LB_ERR) return;
+
+    int target = sel + delta;
+    if (target < 0 || target >= count) return;
+
+    int len = static_cast<int>(SendMessageW(hList, LB_GETTEXTLEN, sel, 0));
+    if (len <= 0) return;
+
+    std::wstring text(len + 1, L'\0');
+    SendMessageW(hList, LB_GETTEXT, sel, reinterpret_cast<LPARAM>(text.data()));
+    text.resize(len);
+
+    SendMessageW(hList, LB_DELETESTRING, sel, 0);
+    SendMessageW(hList, LB_INSERTSTRING, target, reinterpret_cast<LPARAM>(text.c_str()));
+    SendMessageW(hList, LB_SETCURSEL, target, 0);
 }
 
 void TrayUI::ApplySettingsFromUI() {
@@ -428,6 +452,12 @@ LRESULT CALLBACK TrayUI::SettingsWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPA
             break;
         case IDC_BTN_DEL_MOVE:
             self->RemoveSelectedFromList(self->hListMoveApps_);
+            break;
+        case IDC_BTN_MOVE_UP:
+            self->MoveListItem(self->hListMoveApps_, -1);
+            break;
+        case IDC_BTN_MOVE_DOWN:
+            self->MoveListItem(self->hListMoveApps_, 1);
             break;
         case IDC_BTN_ADD_TRIG:
             self->AddTextItemToList(self->hEditTrigger_, self->hListTriggers_);

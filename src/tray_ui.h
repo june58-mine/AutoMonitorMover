@@ -32,6 +32,7 @@ private:
     void ApplySettingsFromUI();
     void AddTextItemToList(HWND hEdit, HWND hList);
     void RemoveSelectedFromList(HWND hList);
+    void MoveListItem(HWND hList, int delta);
 
     HINSTANCE hInstance_ = nullptr;
     WindowWatcher& watcher_;

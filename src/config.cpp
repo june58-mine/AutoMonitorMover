@@ -68,26 +68,31 @@ std::wstring Trim(const std::wstring& s) {
     return s.substr(start, end - start);
 }
 
-bool MatchesRuleList(const std::wstring& processName, const std::wstring& windowTitle,
-                     const std::vector<std::wstring>& rules) {
-    if (rules.empty()) return false;
+int FindMatchingRuleIndex(const std::wstring& processName, const std::wstring& windowTitle,
+                          const std::vector<std::wstring>& rules) {
+    if (rules.empty()) return -1;
     std::wstring procLower = ToLower(processName);
     std::wstring titleLower = ToLower(windowTitle);
 
-    for (const auto& rule : rules) {
-        std::wstring ruleLower = ToLower(Trim(rule));
+    for (size_t i = 0; i < rules.size(); ++i) {
+        std::wstring ruleLower = ToLower(Trim(rules[i]));
         if (ruleLower.empty()) continue;
 
-        // If rule ends with .exe, match process name (exact or without path)
+        // If rule ends with .exe, match process name
         if (ruleLower.size() > 4 && ruleLower.substr(ruleLower.size() - 4) == L".exe") {
-            if (procLower == ruleLower) return true;
+            if (procLower == ruleLower) return static_cast<int>(i);
         } else {
             // Match either process name substring or window title substring
-            if (procLower.find(ruleLower) != std::wstring::npos) return true;
-            if (titleLower.find(ruleLower) != std::wstring::npos) return true;
+            if (procLower.find(ruleLower) != std::wstring::npos) return static_cast<int>(i);
+            if (titleLower.find(ruleLower) != std::wstring::npos) return static_cast<int>(i);
         }
     }
-    return false;
+    return -1;
+}
+
+bool MatchesRuleList(const std::wstring& processName, const std::wstring& windowTitle,
+                     const std::vector<std::wstring>& rules) {
+    return FindMatchingRuleIndex(processName, windowTitle, rules) >= 0;
 }
 
 std::wstring GetExeDirectory() {
@@ -108,8 +113,8 @@ AppConfig LoadConfig() {
 
     std::ifstream in(WideToUtf8(GetConfigFilePath()), std::ios::binary);
     if (!in.is_open()) {
-        // Sensible defaults for first run
-        cfg.moveApps = {L"Spotify.exe", L"Antigravity.exe"};
+        // Sensible defaults for first run (top = highest priority to stay on primary)
+        cfg.moveApps = {L"Antigravity.exe", L"Spotify.exe"};
         SaveConfig(cfg);
         return cfg;
     }
