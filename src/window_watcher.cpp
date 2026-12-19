@@ -27,6 +27,19 @@ bool IsSystemShellClass(const std::wstring& cls) {
     return kIgnoredClasses.find(cls) != kIgnoredClasses.end();
 }
 
+bool IsIgnoredSystemProcess(const std::wstring& procName) {
+    static const std::unordered_set<std::wstring> kIgnoredProcs = {
+        L"searchhost.exe",
+        L"startmenuexperiencehost.exe",
+        L"shellexperiencehost.exe",
+        L"textinputhost.exe",
+        L"lockapp.exe",
+        L"werfault.exe",
+        L"conhost.exe"
+    };
+    return kIgnoredProcs.find(ToLower(procName)) != kIgnoredProcs.end();
+}
+
 } // namespace
 
 WindowWatcher* WindowWatcher::instance_ = nullptr;
@@ -106,6 +119,9 @@ bool WindowWatcher::IsEligibleAppWindow(HWND hwnd) {
     if (GetAncestor(hwnd, GA_ROOT) != hwnd) {
         return false;
     }
+    if (GetWindow(hwnd, GW_OWNER) != nullptr) {
+        return false;
+    }
 
     LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
     if ((exStyle & WS_EX_TOOLWINDOW) && !(exStyle & WS_EX_APPWINDOW)) {
@@ -176,6 +192,10 @@ void CALLBACK WindowWatcher::WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd,
 void WindowWatcher::HandleTriggerWindow(HWND triggerHwnd) {
     if (!config_.enabled || config_.moveApps.empty()) return;
 
+    // Only react to the actual active foreground window so background/helper SHOW events
+    // never hijack apps on the primary monitor.
+    if (GetForegroundWindow() != triggerHwnd) return;
+
     if (!IsEligibleAppWindow(triggerHwnd)) return;
 
     // Debounce rapid duplicate events for the same window
@@ -199,7 +219,7 @@ void WindowWatcher::HandleTriggerWindow(HWND triggerHwnd) {
 
     std::wstring triggerProc = GetProcessNameFromHwnd(triggerHwnd);
     std::wstring triggerTitle = GetWindowTitleText(triggerHwnd);
-    if (triggerProc.empty()) return;
+    if (triggerProc.empty() || IsIgnoredSystemProcess(triggerProc)) return;
 
     int triggerRank = FindMatchingRuleIndex(triggerProc, triggerTitle, config_.moveApps);
 
